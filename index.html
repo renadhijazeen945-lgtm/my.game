@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>اللعبة الروحية النهائية</title>
+<style>
+body {
+    margin:0;
+    font-family:Arial;
+    text-align:center;
+    background:linear-gradient(135deg,#1e3c72,#2a5298);
+    color:white;
+}
+h1{margin-top:20px;}
+.container{position:relative;width:500px;margin:30px auto;}
+#wheel{width:500px;height:500px;border-radius:50%;border:10px solid gold;transition: transform 3s ease-out;}
+.arrow{position:absolute;top:50%;left:50%;transform:translate(-50%,-120%);border-left:22px solid transparent;border-right:22px solid transparent;border-bottom:45px solid white;}
+button{padding:10px 25px;font-size:18px;border:none;border-radius:20px;background:gold;cursor:pointer;margin-top:10px;}
+#result{margin-top:15px;font-size:22px;}
+#questionBox{margin-top:20px;}
+.option{display:block;margin:8px auto;padding:8px;width:250px;border-radius:10px;border:none;cursor:pointer;}
+#timer{font-size:20px;margin-top:10px;}
+#score{font-size:20px;margin-top:10px;}
+#winner{font-size:28px;font-weight:bold;margin-top:20px;color:yellow;}
+</style>
+</head>
+<body>
+
+<h1>🎡 اللعبة الروحية النهائية</h1>
+
+<div class="container">
+<canvas id="wheel" width="500" height="500"></canvas>
+<div class="arrow"></div>
+</div>
+
+<button id="spinBtn">🎯 إبدأ الدوران</button>
+
+<div id="result"></div>
+<div id="questionBox"></div>
+<div id="timer"></div>
+<div id="score">Player 1: 0 | Player 2: 0</div>
+<div id="winner"></div>
+
+<script>
+const canvas = document.getElementById("wheel");
+const ctx = canvas.getContext("2d");
+
+// فئات العجلة والألوان
+const sections = ["درب الصليب","الأسبوع المقدس","أسئلة عامة","زمن الصوم"];
+const colors = ["#e74a3b","#36b9cc","#f6c23e","#858796"];
+const sectionAngle = 2*Math.PI/sections.length;
+
+// رسم العجلة
+function drawWheel(){
+  for(let i=0;i<sections.length;i++){
+    ctx.beginPath();
+    ctx.moveTo(250,250);
+    ctx.arc(250,250,250,i*sectionAngle,(i+1)*sectionAngle);
+    ctx.fillStyle=colors[i];
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(250,250);
+    ctx.rotate(i*sectionAngle+sectionAngle/2);
+    ctx.fillStyle="white";
+    ctx.font="bold 18px Arial";
+    ctx.fillText(sections[i],110,10);
+    ctx.restore();
+  }
+}
+drawWheel();
+
+// إعدادات اللعبة
+let spinning = false;
+let availableIndexes = [0,1,2,3];
+let currentRotation = 0;
+let currentPlayer = 0; // 0=Player1,1=Player2
+let scores = [0,0];
+let timerInterval;
+
+// الأسئلة
+const questions = {
+0:[ // درب الصليب
+{q:"كم مرحلة في درب الصليب؟",a:["12","14","10"],correct:1},
+{q:"من حكم على يسوع بالموت؟",a:["بيلاطس","هيرودس","قيافا"],correct:0},
+{q:"ماذا كان يحمل يسوع في الطريق؟",a:["الخشب","الصليب","حجر"],correct:1},
+{q:"من ساعد يسوع في حمل الصليب؟",a:["سيمون القيرواني","يهوذا","بطرس"],correct:0},
+{q:"كم مرة سقط يسوع؟",a:["مرتين","ثلاث مرات","مرة"],correct:1}
+],
+1:[ // الأسبوع المقدس
+{q:"ماذا نحتفل به في أحد الشعانين؟",a:["دخول يسوع لأورشليم","قيامة يسوع","عيد الفصح"],correct:0},
+{q:"ماذا كان الناس يلوحون عند دخول يسوع؟",a:["السنابل","سعف النخل","الورود"],correct:1},
+{q:"ماذا حدث في خميس الأسرار؟",a:["العشاء الأخير","الصليب","القيامة"],correct:0},
+{q:"ما هو سرّ التناول؟",a:["جسد ودم المسيح","الماء والزيت","الخبز فقط"],correct:0},
+{q:"ماذا فعل يسوع لتلاميذه في العشاء الأخير؟",a:["غسل الأرجل","أعطاهم ذهب","صنع تمثال"],correct:0}
+],
+2:[ // أسئلة عامة
+{q:"ما عاصمة الأردن؟",a:["عمان","إربد","الزرقاء"],correct:0},
+{q:"كم عدد قارات العالم؟",a:["7","5","6"],correct:0},
+{q:"ما أكبر محيط في العالم؟",a:["الهادئ","الأطلسي","الهندي"],correct:0},
+{q:"كم عدد أيام السنة العادية؟",a:["365","360","366"],correct:0},
+{q:"ما الكوكب الأقرب للشمس؟",a:["عطارد","الزهرة","الأرض"],correct:0}
+],
+3:[ // زمن الصوم
+{q:"كم يوم يستمر الصوم الكبير؟",a:["40","30","50"],correct:0},
+{q:"لماذا نصوم؟",a:["للتقرب من الله","للتسلية","للنوم"],correct:0},
+{q:"ما معنى الصوم؟",a:["الامتناع عن شيء","الأكل فقط","اللعب"],correct:0},
+{q:"ماذا نمتنع عنه عادة في الصوم؟",a:["اللحوم","الماء","الحلويات فقط"],correct:0},
+{q:"ما أول يوم في الصوم الكبير؟",a:["أربعاء الرماد","الجمعة","الأحد"],correct:0}
+]
+};
+
+// الاحتفاظ بالأسئلة المتبقية لكل فئة
+let remainingQuestions = {
+0: [...questions[0].keys()],
+1: [...questions[1].keys()],
+2: [...questions[2].keys()],
+3: [...questions[3].keys()]
+};
+
+// دوران العجلة
+document.getElementById("spinBtn").addEventListener("click", spinWheel);
+function spinWheel(){
+if(spinning) return;
+spinning=true;
+
+if(availableIndexes.length===0){availableIndexes=[0,1,2,3];}
+let randPos=Math.floor(Math.random()*availableIndexes.length);
+let selectedIndex=availableIndexes[randPos];
+availableIndexes.splice(randPos,1);
+
+let extraSpins=5;
+let anglePer=360/sections.length;
+let stopAngle=360-(selectedIndex*anglePer)-(anglePer/2);
+
+currentRotation+=(extraSpins*360)+stopAngle;
+canvas.style.transform=`rotate(${currentRotation}deg)`;
+
+setTimeout(()=>{
+document.getElementById("result").innerText="✨ الفئة: "+sections[selectedIndex];
+startQuestion(selectedIndex);
+spinning=false;
+},3000);
+}
+
+// عرض السؤال بدون تكرار + مؤقت + عرض الإجابة تلقائيًا
+function startQuestion(category){
+let keys = remainingQuestions[category];
+if(keys.length===0){remainingQuestions[category]=[...questions[category].keys()]; keys=remainingQuestions[category];}
+let randIdx=Math.floor(Math.random()*keys.length);
+let qIndex=keys[randIdx];
+keys.splice(randIdx,1);
+remainingQuestions[category]=keys;
+let qObj=questions[category][qIndex];
+
+let box=document.getElementById("questionBox");
+box.innerHTML="<h3>"+qObj.q+"</h3>";
+qObj.a.forEach((opt,i)=>{
+let btn=document.createElement("button");
+btn.className="option";
+btn.innerText=opt;
+btn.onclick=()=>checkAnswer(i,qObj.correct);
+box.appendChild(btn);
+});
+
+// مؤقت 10 ثواني
+let time=10;
+document.getElementById("timer").innerText="الوقت: "+time;
+timerInterval=setInterval(()=>{
+time--;
+document.getElementById("timer").innerText="الوقت: "+time;
+if(time<=0){
+clearInterval(timerInterval);
+showAnswer(qObj.correct);
+}
+},1000);
+}
+
+// التحقق من الإجابة
+function checkAnswer(selected,correct){
+clearInterval(timerInterval);
+showAnswer(correct,selected);
+}
+
+// عرض الإجابة وتحديث النقاط
+function showAnswer(correct,selected=null){
+let box=document.getElementById("questionBox");
+let text="";
+if(selected===correct){ scores[currentPlayer]+=10; text="✅ إجابة صحيحة!"; }
+else{ text="❌ الإجابة الصحيحة: "+questions[0][0].a[correct]; }
+box.innerHTML="<h3>"+text+"</h3>";
+document.getElementById("score").innerText="Player 1: "+scores[0]+" | Player 2: "+scores[1];
+
+setTimeout(()=>{
+box.innerHTML="";
+document.getElementById("timer").innerText="";
+nextPlayer();
+},2000);
+}
+
+// تبديل اللاعب
+function nextPlayer(){
+currentPlayer=(currentPlayer+1)%2;
+checkWinner();
+}
+
+// التحقق من الفوز
+function checkWinner(){
+if(scores[0]>=50){ document.getElementById("winner").innerText="🎉 Player 1 فاز!"; document.getElementById("spinBtn").disabled=true; }
+else if(scores[1]>=50){ document.getElementById("winner").innerText="🎉 Player 2 فاز!"; document.getElementById("spinBtn").disabled=true; }
+}
+
+</script>
+</body>
+</html>
